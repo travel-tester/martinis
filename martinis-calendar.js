@@ -75,7 +75,7 @@ const teamCalendar=(()=>{
     if(picked.length)picked.forEach(item=>events.append(eventNode(item)));else events.append(el('p','calendar-empty','No events for this date.'));
     const upcoming=byId('calendar-upcoming');upcoming.replaceChildren();
     const from=calendarDateKey(month)>today?calendarDateKey(month):today;
-    const holidays=items.filter(item=>item.kind==='holiday'&&item.date>=from).slice(0,4);
+    const holidays=items.filter(item=>item.kind==='holiday'&&item.date>=from&&item.date!==selected).slice(0,4);
     if(holidays.length)holidays.forEach(item=>upcoming.append(eventNode(item,true)));else upcoming.append(el('p','calendar-empty','No more holidays this month.'));
   }
   byId('calendar-prev').onclick=()=>{if(month.getFullYear()<=2000&&month.getMonth()===0)return;month=new Date(month.getFullYear(),month.getMonth()-1,1,12);selectMonthDate();draw();};
