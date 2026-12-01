@@ -173,16 +173,16 @@ function validSales(item) {
     typeof item.currency==='string' && /^[A-Z]{3}$/.test(item.currency) && validCurrency(item.currency);
 }
 function validCurrency(code) { try { new Intl.NumberFormat(undefined,{style:'currency',currency:code});return /^[A-Z]{3}$/.test(code); }catch{return false;} }
-function currentMonth(now=new Date()) { return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'); }
-function latestSales(all=activeEntries()) { const month=currentMonth(); return [...all].reverse().find(x=>validSales(x)&&x.month===month); }
+const MIN_SALES_GOAL=1800000;
+function previousMonth(now=new Date()) { const d=new Date(now.getFullYear(),now.getMonth()-1,1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+function latestSales(all=activeEntries(),month=currentMonth()) { return [...all].reverse().find(x=>validSales(x)&&x.month===month); }
 function renderSales(all) {
-  const item=latestSales(all);
-  $('sales-details').hidden=!item; $('sales-empty').hidden=!!item;
-  $('edit-sales').textContent=item?'Update':'Set goal';
-  const month=item?item.month:currentMonth();
+  const saved=latestSales(all),month=currentMonth();
+  const item={month,actual:saved?saved.actual:0,saleCount:saved?saved.saleCount:null,goal:Math.max(saved?saved.goal:0,MIN_SALES_GOAL)};
+  $('sales-details').hidden=false; $('sales-empty').hidden=true;
+  $('edit-sales').textContent='Update';
   const date=new Date(Number(month.slice(0,4)),Number(month.slice(5))-1,1);
   $('sales-heading').textContent=new Intl.DateTimeFormat(undefined,{month:'long',year:'numeric'}).format(date)+' sales';
-  if(!item)return;
   const money=new Intl.NumberFormat(undefined,{style:'currency',currency:'USD',currencyDisplay:'symbol',minimumFractionDigits:0,maximumFractionDigits:2});
   $('sales-actual').textContent=money.format(item.actual); $('sales-goal').textContent=money.format(item.goal);
   $('sales-count').textContent=item.saleCount==null?'–':new Intl.NumberFormat().format(item.saleCount);
@@ -195,6 +195,13 @@ function renderSales(all) {
   $('sales-percent').textContent=item.goal===0?'No goal set':new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(percentage)+'%';
   $('sales-percent').classList.toggle('sales-no-goal',item.goal===0);
   $('sales-progress-context').hidden=item.goal===0;
+  const last=latestSales(all,previousMonth()),lastRow=$('sales-last');
+  lastRow.hidden=!last; lastRow.replaceChildren();
+  if(last){
+    const lastDate=new Date(Number(last.month.slice(0,4)),Number(last.month.slice(5))-1,1);
+    lastRow.append(element('span','sales-last-label',new Intl.DateTimeFormat(undefined,{month:'long',year:'numeric'}).format(lastDate)));
+    lastRow.append(element('strong','sales-last-value',money.format(last.actual)+(last.saleCount==null?'':' · '+new Intl.NumberFormat().format(last.saleCount)+' sales')));
+  }
 
 }
 function formatSalesAmount(value) {
@@ -223,8 +230,9 @@ $('edit-sales').onclick=()=> {
   const item=latestSales(); $('sales-form').reset(); $('sales-error').textContent='';
   $('sales-month').value=currentMonth();
   $('sales-count-input').value=item?.saleCount==null?'':new Intl.NumberFormat('en-US').format(item.saleCount);
-  if(item){$('sales-goal-input').value=formatSalesAmount(String(item.goal));$('sales-actual-input').value=formatSalesAmount(String(item.actual));}
-  $('sales-dialog').showModal(); (item?$('sales-actual-input'):$('sales-goal-input')).focus();
+  $('sales-goal-input').value=formatSalesAmount(String(Math.max(item?item.goal:0,MIN_SALES_GOAL)));
+  if(item)$('sales-actual-input').value=formatSalesAmount(String(item.actual));
+  $('sales-dialog').showModal(); $('sales-actual-input').focus();
 };
 $('sales-cancel').onclick=()=>$('sales-dialog').close();
 $('sales-form').onsubmit=async e=> {
@@ -233,6 +241,7 @@ $('sales-form').onsubmit=async e=> {
   const count=$('sales-count-input').value.replace(/,/g,'').trim();
   if(count!=='')data.saleCount=/^\d+$/.test(count)?Number(count):NaN;
   if(!validSales(data)){$('sales-error').textContent='Enter a goal and sales of zero or more, and a whole number of sales.';return;}
+  if(data.goal<MIN_SALES_GOAL){$('sales-error').textContent='The monthly goal is at least $1,800,000.';return;}
   try {await submitEntry(data);$('sales-dialog').close();}
   catch {$('sales-error').textContent='Could not confirm the save. Your figures are still here. Please check before retrying.';}
 };

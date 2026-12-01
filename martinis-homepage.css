@@ -23,3 +23,5 @@ dialog{background:#382838;color:var(--ink);border:1px solid var(--gold);border-r
 /* Midnight & gold: distinct sales and incentive surfaces. */
 .incentive-panel{background:#655244;color:#fff0d5}.incentive-heading-row h2{color:#f4d69c}.incentive-heading-row .quiet-button{color:#dec6b4}.incentive-panel p{color:#f3e4d5}.incentive-winner{border-color:#8d745d}.winner-copy>span{color:#ddc7b6}.winner-copy strong{color:#fff0d5}
 @media(max-width:600px){.sales-panel{padding:18px}.sales-panel .sales-figures{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px}.sales-panel #sales-actual{font-size:clamp(38px,12vw,54px)}.sales-panel #sales-goal{font-size:clamp(22px,6vw,28px)}}
+
+.sales-last{display:flex;justify-content:space-between;align-items:baseline;gap:15px;margin-top:22px;padding-top:16px;border-top:1px solid var(--edge);font:12px/1.5 system-ui,sans-serif;color:var(--muted)}.sales-last strong{font-weight:400;color:var(--ink)}
