@@ -44,12 +44,22 @@ const teamCalendar=(()=>{
   }
   function eventsForMonth(){const prefix=calendarDateKey(month).slice(0,7);return eventsForYear(month.getFullYear()).filter(item=>item.date.startsWith(prefix));}
   function selectMonthDate(){const items=eventsForMonth(),today=calendarDateKey(new Date());selected=(items.find(item=>item.date>=today)||items[0])?.date||calendarDateKey(month);}
+  function mergeHolidays(list){
+    const out=[],seen=new Map();
+    for(const item of list){
+      const key=item.kind==='holiday'&&item.country?item.date+'|'+item.title:null,first=key&&seen.get(key);
+      if(first){if(!first.countries.includes(item.country))first.countries.push(item.country);continue;}
+      const copy={...item,countries:item.country?[item.country]:[]};if(key)seen.set(key,copy);out.push(copy);
+    }
+    return out;
+  }
   function eventNode(item,withDate=false){
-    const node=el('div','calendar-event '+(item.country==='Canada'?'canada':item.country==='USA'?'usa':'news'));
-    const meta=item.country?item.country+' · Federal':'Team';node.append(el('span','calendar-event-region',meta));
+    const countries=item.countries||(item.country?[item.country]:[]);
+    const node=el('div','calendar-event '+(countries.includes('Canada')?'canada':countries.includes('USA')?'usa':'news'));
+    const meta=countries.length?countries.join(' & ')+' · Federal':'Team';node.append(el('span','calendar-event-region',meta));
     node.append(el('strong','calendar-event-name',item.title));
     if(withDate)node.append(el('span','calendar-event-date',new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric'}).format(calendarParseDate(item.date))));
-    if(item.country==='Canada'&&[0,6].includes(calendarParseDate(item.date).getDay()))node.append(el('span','calendar-event-note','Weekend date; substitute day varies.'));
+    if(countries.length===1&&countries[0]==='Canada'&&[0,6].includes(calendarParseDate(item.date).getDay()))node.append(el('span','calendar-event-note','Weekend date; substitute day varies.'));
     if(item.url){try{const url=new URL(item.url);if(['http:','https:'].includes(url.protocol)){const link=el('a','calendar-event-link',item.linkLabel||'Open announcement');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';node.append(link);}}catch{}}
     return node;
   }
@@ -72,10 +82,10 @@ const teamCalendar=(()=>{
     }
     byId('calendar-selected-date').textContent=new Intl.DateTimeFormat(undefined,{weekday:'long',month:'long',day:'numeric'}).format(calendarParseDate(selected));
     const events=byId('calendar-events');events.replaceChildren();const picked=dateMap.get(selected)||[];
-    if(picked.length)picked.forEach(item=>events.append(eventNode(item)));else events.append(el('p','calendar-empty','No events for this date.'));
+    if(picked.length)mergeHolidays(picked).forEach(item=>events.append(eventNode(item)));else events.append(el('p','calendar-empty','No events for this date.'));
     const upcoming=byId('calendar-upcoming');upcoming.replaceChildren();
     const from=calendarDateKey(month)>today?calendarDateKey(month):today;
-    const holidays=items.filter(item=>item.kind==='holiday'&&item.date>=from&&item.date!==selected).slice(0,4);
+    const holidays=mergeHolidays(items.filter(item=>item.kind==='holiday'&&item.date>=from&&item.date!==selected)).slice(0,4);
     if(holidays.length)holidays.forEach(item=>upcoming.append(eventNode(item,true)));else upcoming.append(el('p','calendar-empty','No more holidays this month.'));
   }
   byId('calendar-prev').onclick=()=>{if(month.getFullYear()<=2000&&month.getMonth()===0)return;month=new Date(month.getFullYear(),month.getMonth()-1,1,12);selectMonthDate();draw();};

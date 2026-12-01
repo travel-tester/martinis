@@ -173,14 +173,16 @@ function validSales(item) {
     typeof item.currency==='string' && /^[A-Z]{3}$/.test(item.currency) && validCurrency(item.currency);
 }
 function validCurrency(code) { try { new Intl.NumberFormat(undefined,{style:'currency',currency:code});return /^[A-Z]{3}$/.test(code); }catch{return false;} }
-function latestSales(all=activeEntries()) { return [...all].reverse().find(validSales); }
+function currentMonth(now=new Date()) { return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'); }
+function latestSales(all=activeEntries()) { const month=currentMonth(); return [...all].reverse().find(x=>validSales(x)&&x.month===month); }
 function renderSales(all) {
   const item=latestSales(all);
   $('sales-details').hidden=!item; $('sales-empty').hidden=!!item;
   $('edit-sales').textContent=item?'Update':'Set goal';
-  if(!item){$('sales-heading').textContent='Monthly sales';return;}
-  const date=new Date(Number(item.month.slice(0,4)),Number(item.month.slice(5))-1,1);
+  const month=item?item.month:currentMonth();
+  const date=new Date(Number(month.slice(0,4)),Number(month.slice(5))-1,1);
   $('sales-heading').textContent=new Intl.DateTimeFormat(undefined,{month:'long',year:'numeric'}).format(date)+' sales';
+  if(!item)return;
   const money=new Intl.NumberFormat(undefined,{style:'currency',currency:'USD',currencyDisplay:'symbol',minimumFractionDigits:0,maximumFractionDigits:2});
   $('sales-actual').textContent=money.format(item.actual); $('sales-goal').textContent=money.format(item.goal);
   $('sales-count').textContent=item.saleCount==null?'–':new Intl.NumberFormat().format(item.saleCount);
@@ -219,8 +221,7 @@ for(const id of ['sales-goal-input','sales-actual-input']) {
 
 $('edit-sales').onclick=()=> {
   const item=latestSales(); $('sales-form').reset(); $('sales-error').textContent='';
-  const now=new Date();
-  $('sales-month').value=item?item.month:now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+  $('sales-month').value=currentMonth();
   $('sales-count-input').value=item?.saleCount==null?'':new Intl.NumberFormat('en-US').format(item.saleCount);
   if(item){$('sales-goal-input').value=formatSalesAmount(String(item.goal));$('sales-actual-input').value=formatSalesAmount(String(item.actual));}
   $('sales-dialog').showModal(); (item?$('sales-actual-input'):$('sales-goal-input')).focus();
