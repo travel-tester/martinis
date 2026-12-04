@@ -851,6 +851,9 @@ const ALIASES = {
   "Bosnia and Herzegovina": ["bosnia", "herzegovina"]
 };
 
+// replaced by the ski and ancestry badge searches; dropped from the team list on its next save
+const RETIRED_COUNTRIES = ["Ski Team", "Ancestry"];
+
 const EXTRA_COUNTRIES = [
   "Albania", "Armenia", "Azerbaijan", "Belarus", "Bosnia and Herzegovina", "Estonia",
   "Kosovo", "Latvia", "Liechtenstein", "Lithuania", "Moldova", "Montenegro",
@@ -981,6 +984,7 @@ let ALL_COUNTRIES = [];
 let ALL_DES = [];
 
 function rebuildDerivedData() {
+  for (const c of RETIRED_COUNTRIES) delete COUNTRY_DATA[c];
   DE_DATA = {};
   for (const [country, des] of Object.entries(COUNTRY_DATA)) {
     for (const de of des) {
