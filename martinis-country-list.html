@@ -225,6 +225,13 @@
     color: var(--gold-bright);
     text-transform: uppercase;
   }
+  .meta-members {
+    margin-top: 10px;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: none;
+    color: var(--cream-dim);
+  }
   .results-meta b {
     color: var(--cream);
     font-weight: 400;
@@ -386,6 +393,16 @@
     color: var(--purple);
   }
 
+  .detail-members {
+    font-family: 'SangBleu Sunrise', serif;
+    font-weight: 300;
+    font-size: 17px;
+    letter-spacing: 0.02em;
+    color: var(--cream);
+    text-align: center;
+    margin-bottom: 24px;
+  }
+  .detail-members:last-child { margin-bottom: 0; }
   .detail-empty {
     font-family: 'SangBleu Sunrise', serif;
     font-style: italic;
@@ -855,10 +872,35 @@ const ALIASES = {
 const RETIRED_COUNTRIES = ["Ski Team", "Ancestry"];
 
 const EXTRA_COUNTRIES = [
-  "Albania", "Armenia", "Azerbaijan", "Belarus", "Bosnia and Herzegovina", "Estonia",
-  "Kosovo", "Latvia", "Liechtenstein", "Lithuania", "Moldova", "Montenegro",
+  "Albania", "Armenia", "Azerbaijan", "Belarus", "Bosnia and Herzegovina",
+  "Kosovo", "Liechtenstein", "Moldova", "Montenegro",
   "North Macedonia", "Russia", "Serbia", "Slovakia", "Slovenia", "Ukraine"
 ];
+
+const GROUPS = {
+  "Baltics": ["Estonia", "Latvia", "Lithuania"],
+  "Scandi": ["Denmark", "Finland", "Norway", "Sweden"]
+};
+// group members that keep a card of their own
+const OWN_CARDS = ["Norway"];
+
+// anyone ticked on a member country moves onto the group card (badges carried over)
+function foldGroupMembers() {
+  for (const [group, members] of Object.entries(GROUPS)) {
+    for (const m of members) {
+      if (OWN_CARDS.includes(m) || !COUNTRY_DATA[m]) continue;
+      const target = COUNTRY_DATA[group] || (COUNTRY_DATA[group] = []);
+      for (const de of COUNTRY_DATA[m]) {
+        let e = target.find(x => x.n === de.n);
+        if (!e) { e = { n: de.n }; target.push(e); }
+        const specs = [...new Set([...specList(e), ...specList(de)])];
+        if (specs.length) e.s = specs.length === 1 ? specs[0] : specs;
+        if (de.a) e.a = true;
+      }
+      delete COUNTRY_DATA[m];
+    }
+  }
+}
 
 const DEFAULT_COUNTRY_DATA = {
   "Ancestry":    [{n:"Adam"}],
@@ -985,6 +1027,7 @@ let ALL_DES = [];
 
 function rebuildDerivedData() {
   for (const c of RETIRED_COUNTRIES) delete COUNTRY_DATA[c];
+  foldGroupMembers();
   DE_DATA = {};
   for (const [country, des] of Object.entries(COUNTRY_DATA)) {
     for (const de of des) {
@@ -1039,7 +1082,17 @@ function matchesQuery(canonical, q) {
   if (lc.includes(q)) return true;
   const aliases = ALIASES[canonical];
   if (aliases && aliases.some(a => a.includes(q))) return true;
+  const members = GROUPS[canonical];
+  if (members && members.some(m => !ALL_COUNTRIES.includes(m) && m.toLowerCase().includes(q))) return true;
   return false;
+}
+
+function groupMembers(r) {
+  return r.kind === "country" ? GROUPS[r.name] || null : null;
+}
+
+function hasPanel(r, selection) {
+  return getExpansion(r, selection).length > 0 || !!groupMembers(r);
 }
 
 function getMatches(query) {
@@ -1250,8 +1303,12 @@ function getOptimalCols(count) {
 
 function buildDetailContentHTML(item, selection) {
   const expansion = getExpansion(item, selection);
+  const members = groupMembers(item);
+  const includes = members
+    ? `<div class="detail-label">Includes</div><div class="detail-members">${members.map(escapeHTML).join(" &middot; ")}</div>`
+    : "";
   if (expansion.length === 0) {
-    return `<div class="detail-empty">No other coverage.</div>`;
+    return includes || `<div class="detail-empty">No other coverage.</div>`;
   }
   const label = item.badgeCountries
     ? selection.map(s => s.name).join(" & ") + " in"
@@ -1263,18 +1320,23 @@ function buildDetailContentHTML(item, selection) {
     return `<span class="detail-item" data-nav-type="${x.type}" data-nav-name="${escapeAttr(x.name)}">${badges.length ? `<span class="pill-icons">${badges.join("")}</span>` : ""}${escapeHTML(x.name)}</span>`;
   }).join("");
   const cols = getOptimalCols(expansion.length);
-  return `<div class="detail-label">${label}</div><div class="detail-list" style="grid-template-columns: repeat(${cols}, minmax(150px, 1fr))">${items}</div>`;
+  return includes + `<div class="detail-label">${label}</div><div class="detail-list" style="grid-template-columns: repeat(${cols}, minmax(150px, 1fr))">${items}</div>`;
 }
 
-function colsThatFit(results, selection) {
-  const ctx = colsThatFit.ctx || (colsThatFit.ctx = document.createElement("canvas").getContext("2d"));
+function widestTile(results, selection) {
+  const ctx = widestTile.ctx || (widestTile.ctx = document.createElement("canvas").getContext("2d"));
   ctx.font = "300 22px 'SangBleu Sunrise', serif";
   let widest = 0;
   for (const r of results) {
     const w = ctx.measureText(r.name).width + r.name.length * 0.22
-      + (getExpansion(r, selection).length ? 28 : 0) + 50 + 2;
+      + (hasPanel(r, selection) ? 28 : 0) + 50 + 2;
     widest = Math.max(widest, w);
   }
+  return widest;
+}
+
+function colsThatFit(results, selection) {
+  const widest = widestTile(results, selection);
   const avail = Math.min(containerEl.clientWidth, 1080);
   return Math.max(1, Math.floor((avail + 24) / (widest + 24)));
 }
@@ -1308,7 +1370,7 @@ function renderResults() {
 
   currentCols = Math.min(getOptimalCols(results.length), colsThatFit(results, selection));
   tilesEl.style.gridTemplateColumns = `repeat(${currentCols}, minmax(0, 1fr))`;
-  const maxWidth = Math.min(1080, currentCols * 230);
+  const maxWidth = Math.min(1080, currentCols * Math.max(230, Math.ceil(widestTile(results, selection)) + 24));
   tilesEl.style.maxWidth = maxWidth + "px";
 
   const count = results.length;
@@ -1323,6 +1385,8 @@ function renderResults() {
       ? `<b>${count}</b> ${count === 1 ? "Destination Expert covers" : "Destination Experts cover"} all ${selection.length}`
       : `<b>${count}</b> ${count === 1 ? "Country" : "Countries"} covered by all ${selection.length}`;
   }
+  const groupInMeta = selection.length === 1 && selection[0].type === "country" ? GROUPS[selection[0].name] : null;
+  if (groupInMeta) metaText += `<div class="meta-members">${groupInMeta.map(escapeHTML).join(" &middot; ")}</div>`;
   metaEl.innerHTML = metaText;
   metaEl.hidden = false;
 
@@ -1333,8 +1397,7 @@ function renderResults() {
     const key = r.kind + ":" + r.name;
     const isSelected = key === expandedTileKey;
     if (isSelected) selectedIdx = i;
-    const expansion = getExpansion(r, selection);
-    const hasExpansion = expansion.length > 0;
+    const hasExpansion = hasPanel(r, selection);
 
     const icons = (r.ancestry ? ["ancestry"] : []).concat(r.specialties).map(specialtyIcon).join("");
     const hasIcons = icons !== "";
@@ -1348,7 +1411,7 @@ function renderResults() {
     html += `
       <div class="${tileClasses.join(" ")}" data-key="${escapeAttr(key)}">
         <div class="tile-row">
-          <span class="name" title="${escapeAttr(r.name)}">${escapeHTML(r.name)}</span>
+          <span class="name" title="${escapeAttr(groupMembers(r) ? groupMembers(r).join(", ") : r.name)}">${escapeHTML(r.name)}</span>
           ${badgesBlock}
           ${chevron}
         </div>
