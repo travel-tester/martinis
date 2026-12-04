@@ -1031,6 +1031,12 @@ function getMatches(query) {
   const mode = chips.length > 0 ? chips[0].type : null;
 
   const out = [];
+  if (mode === null || mode === "spec") {
+    for (const [key, label] of Object.entries(SPEC_LABELS)) {
+      if (chipNames.has(label)) continue;
+      if (label.toLowerCase().includes(q)) out.push({ type: "spec", name: label, key });
+    }
+  }
   if (mode === null || mode === "country") {
     for (const c of ALL_COUNTRIES) {
       if (chipNames.has(c)) continue;
@@ -1062,7 +1068,7 @@ function renderOptions(query) {
   }
   optionsEl.innerHTML = currentOptions.map((s, i) => `
     <button class="opt ${i === activeIndex ? "active" : ""}" data-index="${i}">
-      <span class="opt-type">${s.type === "country" ? "Country" : "DE"}</span>
+      <span class="opt-type">${{ country: "Country", de: "DE", spec: "Badge" }[s.type]}</span>
       ${highlight(s.name, query)}
     </button>`).join("");
   optionsEl.hidden = false;
@@ -1071,7 +1077,7 @@ function renderOptions(query) {
 function renderChips() {
   let html = chips.map((c, i) => `
     <div class="chip">
-      <span class="lbl-type">${c.type === "country" ? "Country" : "DE"}</span>
+      <span class="lbl-type">${{ country: "Country", de: "DE", spec: "Badge" }[c.type]}</span>
       <span>${escapeHTML(c.name)}</span>
       <button data-remove="${i}" aria-label="Remove">×</button>
     </div>`).join("");
@@ -1120,8 +1126,31 @@ function getActiveSelection() {
   return items;
 }
 
+function badgeHolders(key) {
+  const out = {};
+  for (const [country, des] of Object.entries(COUNTRY_DATA)) {
+    for (const de of des) {
+      const has = key === "ancestry" ? !!de.a : specList(de).includes(key);
+      if (has) (out[de.n] = out[de.n] || []).push(country);
+    }
+  }
+  return out;
+}
+
 function computeResults(selection) {
   if (selection.length === 0) return null;
+  if (selection[0].type === "spec") {
+    const keys = selection.map(s => s.key);
+    const holders = keys.map(badgeHolders);
+    const names = Object.keys(holders[0]).filter(n => holders.every(h => h[n])).sort();
+    return names.map(name => ({
+      kind: "de",
+      name,
+      specialties: keys.filter(k => k !== "ancestry"),
+      ancestry: keys.includes("ancestry"),
+      badgeCountries: [...new Set(holders.flatMap(h => h[name]))].sort()
+    }));
+  }
   if (selection[0].type === "country") {
     const sel = selection.map(c => c.name);
     const sets = sel.map(c => new Set((COUNTRY_DATA[c] || []).map(de => de.n)));
@@ -1154,6 +1183,12 @@ function computeResults(selection) {
 }
 
 function getExpansion(item, selection) {
+  if (item.badgeCountries) {
+    return item.badgeCountries.map(c => {
+      const e = (DE_DATA[item.name] || []).find(x => x.c === c);
+      return { type: "country", name: c, specialty: e ? e.s : null, ancestry: !!(e && e.a) };
+    });
+  }
   if (item.kind === "country") {
     const selectedDEs = new Set(selection.filter(s => s.type === "de").map(s => s.name));
     return (COUNTRY_DATA[item.name] || [])
@@ -1200,7 +1235,9 @@ function buildDetailContentHTML(item, selection) {
   if (expansion.length === 0) {
     return `<div class="detail-empty">No other coverage.</div>`;
   }
-  const label = item.kind === "country" ? "Also sold by" : "Also sells";
+  const label = item.badgeCountries
+    ? selection.map(s => s.name).join(" & ") + " in"
+    : (item.kind === "country" ? "Also sold by" : "Also sells");
   const items = expansion.map(x => {
     const badges = [];
     if (x.ancestry) badges.push(specialtyIcon("ancestry"));
@@ -1243,7 +1280,7 @@ function renderResults() {
 
   if (results.length === 0) {
     const names = selection.map(c => c.name).join(", ");
-    const label = selection[0].type === "country"
+    const label = selection[0].type !== "de"
       ? `No DE sells all of ${names}`
       : `No country is covered by all of ${names}`;
     tilesEl.innerHTML = `<div class="empty">${escapeHTML(label)}</div>`;
@@ -1257,7 +1294,7 @@ function renderResults() {
   tilesEl.style.maxWidth = maxWidth + "px";
 
   const count = results.length;
-  const isCountryMode = selection[0].type === "country";
+  const isCountryMode = selection[0].type !== "de";
   let metaText;
   if (selection.length === 1) {
     metaText = isCountryMode
