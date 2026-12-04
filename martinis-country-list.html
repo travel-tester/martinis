@@ -558,7 +558,10 @@
   .modal-section select:focus {
     border-color: var(--gold);
   }
+  #modal-dest-search { margin-bottom: 8px; }
+  .modal-country[hidden] { display: none; }
   .modal-countries {
+    min-height: 40vh;
     border: 1px solid rgba(56, 40, 56, 0.12);
     border-radius: 3px;
     max-height: 40vh;
@@ -781,10 +784,12 @@
       </div>
       <div class="modal-section" id="modal-pick-section" hidden>
         <label class="modal-label">Select Expert</label>
-        <select id="modal-pick"></select>
+        <input type="text" id="modal-pick" list="modal-pick-list" placeholder="Search an expert..." autocomplete="off">
+        <datalist id="modal-pick-list"></datalist>
       </div>
       <div class="modal-section">
         <label class="modal-label">Destinations</label>
+        <input type="text" id="modal-dest-search" placeholder="Search destinations..." autocomplete="off">
         <div class="modal-countries" id="modal-countries"></div>
       </div>
     </div>
@@ -840,8 +845,17 @@ const ALIASES = {
   "Wales": ["uk", "britain"],
   "Turkey": ["turkiye", "türkiye"],
   "Balkans": ["balkan"],
-  "Baltics": ["baltic"]
+  "Baltics": ["baltic"],
+  "Slovakia": ["slovak republic", "slovak"],
+  "North Macedonia": ["macedonia"],
+  "Bosnia and Herzegovina": ["bosnia", "herzegovina"]
 };
+
+const EXTRA_COUNTRIES = [
+  "Albania", "Armenia", "Azerbaijan", "Belarus", "Bosnia and Herzegovina", "Estonia",
+  "Kosovo", "Latvia", "Liechtenstein", "Lithuania", "Moldova", "Montenegro",
+  "North Macedonia", "Russia", "Serbia", "Slovakia", "Slovenia", "Ukraine"
+];
 
 const DEFAULT_COUNTRY_DATA = {
   "Ancestry":    [{n:"Adam"}],
@@ -974,7 +988,7 @@ function rebuildDerivedData() {
       DE_DATA[de.n].push({ c: country, s: de.s || null, a: !!de.a });
     }
   }
-  ALL_COUNTRIES = Object.keys(COUNTRY_DATA).sort();
+  ALL_COUNTRIES = [...new Set([...Object.keys(COUNTRY_DATA), ...EXTRA_COUNTRIES])].sort();
   ALL_DES = Object.keys(DE_DATA).sort();
 }
 
@@ -1281,7 +1295,7 @@ function renderResults() {
   if (results.length === 0) {
     const names = selection.map(c => c.name).join(", ");
     const label = selection[0].type !== "de"
-      ? `No DE sells all of ${names}`
+      ? (selection.length === 1 ? `No DE sells ${names} yet` : `No DE sells all of ${names}`)
       : `No country is covered by all of ${names}`;
     tilesEl.innerHTML = `<div class="empty">${escapeHTML(label)}</div>`;
     metaEl.hidden = true;
@@ -1658,15 +1672,18 @@ function openModal(mode, deName) {
   modalNameInput.value = "";
 
   renderModalCountries();
+  modalDestSearch.value = "";
 
   if (mode === "edit") {
-    modalPickSelect.innerHTML = `<option value="">Choose an expert...</option>` +
-      ALL_DES.map(d => `<option value="${escapeAttr(d)}">${escapeHTML(d)}</option>`).join("");
+    document.getElementById("modal-pick-list").innerHTML =
+      ALL_DES.map(d => `<option value="${escapeAttr(d)}"></option>`).join("");
+    modalPickSelect.value = deName || "";
+    modalDeleteBtn.hidden = !deName;
     if (deName) {
-      modalPickSelect.value = deName;
       populateModalForDE(deName);
     } else {
       clearModalSelections();
+      setTimeout(() => modalPickSelect.focus(), 50);
     }
   } else {
     clearModalSelections();
@@ -1681,9 +1698,20 @@ function closeModal() {
   modalEditingDE = null;
 }
 
-modalPickSelect.addEventListener("change", () => {
-  const name = modalPickSelect.value;
-  modalEditingDE = name || null;
+const modalDestSearch = document.getElementById("modal-dest-search");
+modalDestSearch.addEventListener("input", () => {
+  const q = modalDestSearch.value.trim().toLowerCase();
+  modalCountriesEl.querySelectorAll(".modal-country").forEach(row => {
+    const country = row.querySelector("input[data-country]").dataset.country;
+    row.hidden = !!q && !matchesQuery(country, q);
+  });
+});
+
+modalPickSelect.addEventListener("input", () => {
+  const typed = modalPickSelect.value.trim().toLowerCase();
+  const name = ALL_DES.find(d => d.toLowerCase() === typed) || null;
+  if (name === modalEditingDE) return;
+  modalEditingDE = name;
   modalDeleteBtn.hidden = !name;
   if (name) populateModalForDE(name);
   else clearModalSelections();
